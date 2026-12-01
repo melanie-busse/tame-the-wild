@@ -1,19 +1,28 @@
 import React, { useState, useEffect } from 'react';
 import {
     StyleSheet, Text, View, TextInput,
-    TouchableOpacity, ActivityIndicator, Alert, ScrollView,
+    TouchableOpacity, ActivityIndicator, ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import * as DocumentPicker from 'expo-document-picker';
 import {
     uploadDocument,
     fetchCorrespondentsList, fetchTagsList, fetchStorageLocations,
     Correspondent, Tag, StorageLocation,
 } from '../src/services/api';
+import { getScanPages, clearScanPages } from '../src/stores/scanStore';
+import { pagesToPdf } from '../src/utils/pagesToPdf';
+
+const MAX_RETRIES = 2;
 
 export default function UploadScreen() {
     const router = useRouter();
+    const { source, fileUri: sharedFileUri, mimeType: sharedMimeType } = useLocalSearchParams<{
+        source?: string;
+        fileUri?: string;
+        mimeType?: string;
+    }>();
 
     // file
     const [fileUri, setFileUri] = useState<string | null>(null);
@@ -33,9 +42,28 @@ export default function UploadScreen() {
     const [masterDataLoading, setMasterDataLoading] = useState(true);
     const [masterDataError, setMasterDataError] = useState<string | null>(null);
 
-    // upload
+    // upload state
     const [uploading, setUploading] = useState(false);
+    const [uploadProgress, setUploadProgress] = useState(0);
+    const [uploadSuccess, setUploadSuccess] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    // Cache the generated PDF URI so retry after a network failure works (C1 fix)
+    const [cachedPdfUri, setCachedPdfUri] = useState<string | null>(null);
+
+    // Initialise file state from source param (I1 fix: include params in deps)
+    useEffect(() => {
+        if (source === 'share' && sharedFileUri) {
+            // Derive filename from URI or use mimeType-based fallback
+            const rawName = decodeURIComponent(sharedFileUri).split('/').pop() ?? '';
+            const derivedName = rawName.length > 0 ? rawName : (sharedMimeType === 'application/pdf' ? 'dokument.pdf' : 'bild.jpg');
+            setFileUri(sharedFileUri);
+            setFileMime(sharedMimeType ?? 'application/pdf');
+            setFileName(derivedName);
+            setTitle(derivedName.replace(/\.[^.]+$/, ''));
+        }
+        // source=scan: file not set here — PDF generated lazily in handleUpload
+        // source=picker or undefined: handled by handlePickFile
+    }, [source, sharedFileUri, sharedMimeType]);
 
     useEffect(() => {
         Promise.all([
@@ -79,157 +107,278 @@ export default function UploadScreen() {
     };
 
     const handleUpload = async () => {
-        if (!fileUri || !fileName) return;
-        setUploading(true);
-        setError(null);
-        try {
-            await uploadDocument(
-                fileUri,
-                fileName,
-                fileMime,
-                title || fileName,
-                correspondentId,
-                selectedTagIds,
-                storagePathId,
-            );
-            Alert.alert('Erfolg', 'Dokument wurde hochgeladen.', [
-                { text: 'OK', onPress: () => router.back() },
-            ]);
-        } catch (e) {
-            const raw = e instanceof Error ? e.message : String(e);
-            const msg = raw.startsWith('HTTP')
-                ? `Server-Fehler: ${raw}`
-                : 'Netzwerkfehler – bitte Verbindung prüfen.';
-            setError(msg);
-        } finally {
-            setUploading(false);
+        let uri = fileUri;
+        let mime = fileMime;
+        let name = fileName;
+
+        if (source === 'scan') {
+            setUploading(true);
+            setUploadProgress(0);
+            setError(null);
+            if (cachedPdfUri) {
+                // Reuse previously generated PDF on retry (C1 fix)
+                uri = cachedPdfUri;
+                mime = 'application/pdf';
+                name = `scan-${Date.now()}.pdf`;
+            } else {
+                const scanPages = getScanPages();
+                if (scanPages.length === 0) {
+                    setUploading(false);
+                    setError('Keine gescannten Seiten vorhanden.');
+                    return;
+                }
+                // Single image: upload directly (avoids PDF conversion issues with Tesseract)
+                if (scanPages.length === 1 && scanPages[0].mimeType) {
+                    const page = scanPages[0];
+                    const ext = page.mimeType === 'image/png' ? 'png' : 'jpg';
+                    uri = page.uri;
+                    mime = page.mimeType!;
+                    name = `scan-${Date.now()}.${ext}`;
+                } else {
+                    try {
+                        uri = await pagesToPdf(scanPages);
+                        mime = 'application/pdf';
+                        name = `scan-${Date.now()}.pdf`;
+                        setCachedPdfUri(uri);
+                        // Don't clear yet — only clear after successful upload
+                    } catch {
+                        setUploading(false);
+                        setError('PDF-Erstellung fehlgeschlagen. Bitte erneut versuchen.');
+                        return;
+                    }
+                }
+            }
+        } else {
+            if (!uri || !name) return;
+            setUploading(true);
+            setUploadProgress(0);
+            setError(null);
         }
+
+        let lastError: Error | null = null;
+
+        for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+            if (attempt > 0) {
+                await new Promise<void>(r => setTimeout(r, attempt * 1000));
+            }
+            try {
+                await uploadDocument(
+                    uri!,
+                    name,
+                    mime,
+                    title || name,
+                    correspondentId,
+                    selectedTagIds,
+                    storagePathId,
+                    (pct) => setUploadProgress(pct),
+                );
+                setUploading(false);
+                setUploadSuccess(true);
+                clearScanPages(); // C1 fix: clear only after successful upload
+                return;
+            } catch (e) {
+                lastError = e instanceof Error ? e : new Error(String(e));
+                // Review Focus #4: only retry on network_error, not on HTTP 4xx
+                if (!lastError.message.startsWith('network_error')) break;
+            }
+        }
+
+        setUploading(false);
+        const msg = lastError?.message.startsWith('HTTP')
+            ? `Server-Fehler: ${lastError.message}`
+            : 'Netzwerkfehler – bitte Verbindung prüfen.';
+        setError(msg);
     };
+
+    const handleReset = () => {
+        setUploadSuccess(false);
+        setFileUri(null);
+        setFileName('');
+        setTitle('');
+        setFileMime('application/pdf');
+        setUploadProgress(0);
+        setError(null);
+    };
+
+    // Determine whether file is "ready" (either picked, shared, or scan source)
+    const fileReady = source === 'scan'
+        ? getScanPages().length > 0
+        : fileUri !== null;
+
+    const scanPageCount = source === 'scan' ? getScanPages().length : 0;
 
     return (
         <SafeAreaView style={styles.container} edges={['bottom', 'left', 'right']}>
             <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
 
-                {/* File picker */}
-                <TouchableOpacity style={styles.pickButton} onPress={handlePickFile} activeOpacity={0.7}>
-                    <Text style={styles.pickButtonText}>📎  Datei auswählen</Text>
-                </TouchableOpacity>
-
-                {fileUri && (
+                {uploadSuccess ? (
+                    // ── Success state ──
+                    <View style={styles.successCard}>
+                        <Text style={styles.successIcon}>✓</Text>
+                        <Text style={styles.successText}>Dokument erfolgreich hochgeladen.</Text>
+                        <TouchableOpacity style={styles.secondaryButton} onPress={handleReset} activeOpacity={0.7}>
+                            <Text style={styles.secondaryButtonText}>Weitere Datei hochladen</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity style={styles.uploadButton} onPress={() => router.replace('/(tabs)')} activeOpacity={0.7}>
+                            <Text style={styles.uploadButtonText}>Zu den Dokumenten</Text>
+                        </TouchableOpacity>
+                    </View>
+                ) : (
                     <>
-                        <View style={styles.fileCard}>
-                            <Text style={styles.fileCardLabel}>Ausgewählte Datei</Text>
-                            <Text style={styles.fileCardName} numberOfLines={2}>{fileName}</Text>
-                        </View>
-
-                        {/* Title */}
-                        <Text style={styles.fieldLabel}>Dokumenttitel</Text>
-                        <TextInput
-                            style={styles.input}
-                            value={title}
-                            onChangeText={setTitle}
-                            placeholder="Titel eingeben…"
-                            placeholderTextColor="#adb5bd"
-                            editable={!uploading}
-                            returnKeyType="done"
-                        />
-
-                        {/* Master data */}
-                        {masterDataLoading ? (
-                            <View style={styles.mdLoading}>
-                                <ActivityIndicator size="small" color="#228be6" />
-                                <Text style={styles.mdLoadingText}>Stammdaten werden geladen…</Text>
+                        {/* ── File source UI ── */}
+                        {source === 'scan' ? (
+                            <View style={styles.fileCard}>
+                                <Text style={styles.fileCardLabel}>Gescannte Seiten</Text>
+                                <Text style={styles.fileCardName}>
+                                    {scanPageCount} Seite{scanPageCount !== 1 ? 'n' : ''} werden als PDF exportiert
+                                </Text>
                             </View>
                         ) : (
+                            <TouchableOpacity style={styles.pickButton} onPress={handlePickFile} activeOpacity={0.7}>
+                                <Text style={styles.pickButtonText}>📎  Datei auswählen</Text>
+                            </TouchableOpacity>
+                        )}
+
+                        {fileReady && (
                             <>
-                                {masterDataError && (
-                                    <Text style={styles.mdErrorText}>{masterDataError} Upload ist trotzdem möglich.</Text>
+                                {/* Show file card for picker/share */}
+                                {source !== 'scan' && fileUri && (
+                                    <View style={styles.fileCard}>
+                                        <Text style={styles.fileCardLabel}>Ausgewählte Datei</Text>
+                                        <Text style={styles.fileCardName} numberOfLines={2}>{fileName}</Text>
+                                    </View>
                                 )}
 
-                                {/* Correspondent */}
-                                {correspondents.length > 0 && (
-                                    <>
-                                        <Text style={styles.fieldLabel}>Absender (optional)</Text>
-                                        <View style={styles.chipRow}>
-                                            <TouchableOpacity
-                                                style={[styles.chip, correspondentId === null && styles.chipSelected]}
-                                                onPress={() => setCorrespondentId(null)}
-                                            >
-                                                <Text style={[styles.chipText, correspondentId === null && styles.chipTextSelected]}>Kein Absender</Text>
-                                            </TouchableOpacity>
-                                            {correspondents.map(c => (
-                                                <TouchableOpacity
-                                                    key={c.id}
-                                                    style={[styles.chip, correspondentId === c.id && styles.chipSelected]}
-                                                    onPress={() => setCorrespondentId(correspondentId === c.id ? null : c.id)}
-                                                >
-                                                    <Text style={[styles.chipText, correspondentId === c.id && styles.chipTextSelected]}>{c.name}</Text>
-                                                </TouchableOpacity>
-                                            ))}
-                                        </View>
-                                    </>
-                                )}
+                                {/* Title */}
+                                <Text style={styles.fieldLabel}>Dokumenttitel</Text>
+                                <TextInput
+                                    style={styles.input}
+                                    value={title}
+                                    onChangeText={setTitle}
+                                    placeholder="Titel eingeben…"
+                                    placeholderTextColor="#adb5bd"
+                                    editable={!uploading}
+                                    returnKeyType="done"
+                                />
 
-                                {/* Tags */}
-                                {tags.length > 0 && (
+                                {/* Master data */}
+                                {masterDataLoading ? (
+                                    <View style={styles.mdLoading}>
+                                        <ActivityIndicator size="small" color="#228be6" />
+                                        <Text style={styles.mdLoadingText}>Stammdaten werden geladen…</Text>
+                                    </View>
+                                ) : (
                                     <>
-                                        <Text style={styles.fieldLabel}>Tags (optional, Mehrfachauswahl)</Text>
-                                        <View style={styles.chipRow}>
-                                            {tags.map(t => {
-                                                const selected = selectedTagIds.includes(t.id);
-                                                return (
+                                        {masterDataError && (
+                                            <Text style={styles.mdErrorText}>{masterDataError} Upload ist trotzdem möglich.</Text>
+                                        )}
+
+                                        {correspondents.length > 0 && (
+                                            <>
+                                                <Text style={styles.fieldLabel}>Absender (optional)</Text>
+                                                <View style={styles.chipRow}>
                                                     <TouchableOpacity
-                                                        key={t.id}
-                                                        style={[styles.chip, selected && styles.chipSelected]}
-                                                        onPress={() => toggleTag(t.id)}
+                                                        style={[styles.chip, correspondentId === null && styles.chipSelected]}
+                                                        onPress={() => setCorrespondentId(null)}
                                                     >
-                                                        <Text style={[styles.chipText, selected && styles.chipTextSelected]}>#{t.name}</Text>
+                                                        <Text style={[styles.chipText, correspondentId === null && styles.chipTextSelected]}>Kein Absender</Text>
                                                     </TouchableOpacity>
-                                                );
-                                            })}
-                                        </View>
+                                                    {correspondents.map(c => (
+                                                        <TouchableOpacity
+                                                            key={c.id}
+                                                            style={[styles.chip, correspondentId === c.id && styles.chipSelected]}
+                                                            onPress={() => setCorrespondentId(correspondentId === c.id ? null : c.id)}
+                                                        >
+                                                            <Text style={[styles.chipText, correspondentId === c.id && styles.chipTextSelected]}>{c.name}</Text>
+                                                        </TouchableOpacity>
+                                                    ))}
+                                                </View>
+                                            </>
+                                        )}
+
+                                        {tags.length > 0 && (
+                                            <>
+                                                <Text style={styles.fieldLabel}>Tags (optional, Mehrfachauswahl)</Text>
+                                                <View style={styles.chipRow}>
+                                                    {tags.map(t => {
+                                                        const selected = selectedTagIds.includes(t.id);
+                                                        return (
+                                                            <TouchableOpacity
+                                                                key={t.id}
+                                                                style={[styles.chip, selected && styles.chipSelected]}
+                                                                onPress={() => toggleTag(t.id)}
+                                                            >
+                                                                <Text style={[styles.chipText, selected && styles.chipTextSelected]}>#{t.name}</Text>
+                                                            </TouchableOpacity>
+                                                        );
+                                                    })}
+                                                </View>
+                                            </>
+                                        )}
+
+                                        {storagePaths.length > 0 && (
+                                            <>
+                                                <Text style={styles.fieldLabel}>Speicherort (optional)</Text>
+                                                <View style={styles.chipRow}>
+                                                    <TouchableOpacity
+                                                        style={[styles.chip, storagePathId === null && styles.chipSelected]}
+                                                        onPress={() => setStoragePathId(null)}
+                                                    >
+                                                        <Text style={[styles.chipText, storagePathId === null && styles.chipTextSelected]}>Standard</Text>
+                                                    </TouchableOpacity>
+                                                    {storagePaths.map(s => (
+                                                        <TouchableOpacity
+                                                            key={s.id}
+                                                            style={[styles.chip, storagePathId === s.id && styles.chipSelected]}
+                                                            onPress={() => setStoragePathId(storagePathId === s.id ? null : s.id)}
+                                                        >
+                                                            <Text style={[styles.chipText, storagePathId === s.id && styles.chipTextSelected]}>{s.name}</Text>
+                                                        </TouchableOpacity>
+                                                    ))}
+                                                </View>
+                                            </>
+                                        )}
                                     </>
                                 )}
 
-                                {/* Storage path */}
-                                {storagePaths.length > 0 && (
+                                {/* Progress bar */}
+                                {uploading && (
                                     <>
-                                        <Text style={styles.fieldLabel}>Speicherort (optional)</Text>
-                                        <View style={styles.chipRow}>
-                                            <TouchableOpacity
-                                                style={[styles.chip, storagePathId === null && styles.chipSelected]}
-                                                onPress={() => setStoragePathId(null)}
-                                            >
-                                                <Text style={[styles.chipText, storagePathId === null && styles.chipTextSelected]}>Standard</Text>
-                                            </TouchableOpacity>
-                                            {storagePaths.map(s => (
-                                                <TouchableOpacity
-                                                    key={s.id}
-                                                    style={[styles.chip, storagePathId === s.id && styles.chipSelected]}
-                                                    onPress={() => setStoragePathId(storagePathId === s.id ? null : s.id)}
-                                                >
-                                                    <Text style={[styles.chipText, storagePathId === s.id && styles.chipTextSelected]}>{s.name}</Text>
-                                                </TouchableOpacity>
-                                            ))}
+                                        <View style={styles.progressBarTrack}>
+                                            <View style={[styles.progressBarFill, { width: `${uploadProgress}%` as `${number}%` }]} />
                                         </View>
+                                        <Text style={styles.progressText}>{uploadProgress} %</Text>
                                     </>
+                                )}
+
+                                {error && (
+                                    <>
+                                        <Text style={styles.errorText}>{error}</Text>
+                                        <TouchableOpacity
+                                            style={styles.retryButton}
+                                            onPress={handleUpload}
+                                            activeOpacity={0.7}
+                                        >
+                                            <Text style={styles.retryButtonText}>Erneut versuchen</Text>
+                                        </TouchableOpacity>
+                                    </>
+                                )}
+
+                                {!error && (
+                                    <TouchableOpacity
+                                        style={[styles.uploadButton, uploading && styles.uploadButtonDisabled]}
+                                        onPress={handleUpload}
+                                        disabled={uploading}
+                                        activeOpacity={0.7}
+                                    >
+                                        {uploading
+                                            ? <ActivityIndicator size="small" color="#ffffff" />
+                                            : <Text style={styles.uploadButtonText}>Hochladen</Text>
+                                        }
+                                    </TouchableOpacity>
                                 )}
                             </>
                         )}
-
-                        {error && <Text style={styles.errorText}>{error}</Text>}
-
-                        <TouchableOpacity
-                            style={[styles.uploadButton, uploading && styles.uploadButtonDisabled]}
-                            onPress={handleUpload}
-                            disabled={uploading}
-                            activeOpacity={0.7}
-                        >
-                            {uploading
-                                ? <ActivityIndicator size="small" color="#ffffff" />
-                                : <Text style={styles.uploadButtonText}>Hochladen</Text>
-                            }
-                        </TouchableOpacity>
                     </>
                 )}
 
@@ -275,7 +424,20 @@ const styles = StyleSheet.create({
     chipText: { fontSize: 13, color: '#495057', fontWeight: '500' },
     chipTextSelected: { color: '#ffffff' },
 
+    progressBarTrack: {
+        height: 6, backgroundColor: '#dee2e6', borderRadius: 3,
+        marginTop: 16, overflow: 'hidden',
+    },
+    progressBarFill: { height: 6, backgroundColor: '#228be6', borderRadius: 3 },
+    progressText: { fontSize: 12, color: '#6c757d', textAlign: 'center', marginTop: 4 },
+
     errorText: { marginTop: 12, fontSize: 14, color: '#fa5252' },
+    retryButton: {
+        marginTop: 12, backgroundColor: '#fff5f5', borderRadius: 10,
+        paddingVertical: 12, alignItems: 'center',
+        borderWidth: 1, borderColor: '#ffc9c9',
+    },
+    retryButtonText: { color: '#fa5252', fontSize: 14, fontWeight: '600' },
 
     uploadButton: {
         marginTop: 24, backgroundColor: '#228be6', borderRadius: 10,
@@ -283,4 +445,15 @@ const styles = StyleSheet.create({
     },
     uploadButtonDisabled: { backgroundColor: '#adb5bd' },
     uploadButtonText: { color: '#ffffff', fontSize: 16, fontWeight: '600' },
+
+    successCard: {
+        marginTop: 40, alignItems: 'center', gap: 16,
+    },
+    successIcon: { fontSize: 48, color: '#40c057' },
+    successText: { fontSize: 16, color: '#212529', fontWeight: '600', textAlign: 'center' },
+    secondaryButton: {
+        width: '100%', backgroundColor: '#f1f3f5', borderRadius: 10,
+        paddingVertical: 13, alignItems: 'center',
+    },
+    secondaryButtonText: { color: '#228be6', fontSize: 15, fontWeight: '600' },
 });
