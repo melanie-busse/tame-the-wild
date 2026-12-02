@@ -99,6 +99,10 @@ function RootGate() {
                 name="scan"
                 options={{ title: 'Dokument scannen' }}
             />
+            <Stack.Screen
+                name="documents"
+                options={{ title: 'Dokumente' }}
+            />
         </Stack>
     );
 }

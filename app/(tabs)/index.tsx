@@ -8,34 +8,26 @@ import {
     TextInput,
     ListRenderItem,
     Image,
-    ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useRouter, useFocusEffect } from 'expo-router';
-import { Document, fetchPaperlessDocuments } from '../../src/services/api';
+import { fetchPaperlessDocuments } from '../../src/services/api';
+import { PALETTE } from '../../src/theme/palette';
 
-const PALETTE = {
-    bg: '#f3f1ec',
-    surface: '#ffffff',
-    surfaceSoft: '#f7f5f0',
-    border: '#e5e2dc',
-    primary: '#1f6f78',
-    primarySoft: '#e3f0ee',
-    primaryText: '#165259',
-    sageSoft: '#e8f0e6',
-    sageText: '#356844',
-    textMain: '#1f292b',
-    textMuted: '#647072',
-    placeholder: '#8f9a9c',
-};
+interface TileItem {
+    tag: string;
+    count: number;
+    isAll: boolean;
+}
 
 export default function HomeScreen() {
     const router = useRouter();
-    const [documents, setDocuments] = useState<Document[]>([]);
-    const [loading, setLoading] = useState<boolean>(true);
+    const [totalCount, setTotalCount] = useState(0);
+    const [tags, setTags] = useState<string[]>([]);
+    const [tagCounts, setTagCounts] = useState<Record<string, number>>({});
+    const [loading, setLoading] = useState(true);
     const [searchQuery, setSearchQuery] = useState('');
-    const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
 
     useFocusEffect(
         useCallback(() => {
@@ -43,75 +35,62 @@ export default function HomeScreen() {
             setLoading(true);
             fetchPaperlessDocuments()
                 .then(docs => {
-                    if (active) setDocuments(docs);
+                    if (!active) return;
+                    setTotalCount(docs.length);
+                    const counts: Record<string, number> = {};
+                    for (const doc of docs) {
+                        for (const tag of doc.tags) {
+                            counts[tag] = (counts[tag] ?? 0) + 1;
+                        }
+                    }
+                    setTagCounts(counts);
+                    setTags(Object.keys(counts).sort((a, b) => a.localeCompare(b)));
                 })
                 .catch(() => {/* non-fatal */})
-                .finally(() => {
-                    if (active) setLoading(false);
-                });
-            return () => {
-                active = false;
-            };
+                .finally(() => { if (active) setLoading(false); });
+            return () => { active = false; };
         }, [])
     );
 
-    const allTags = Array.from(new Set(documents.flatMap(doc => doc.tags)));
-    const categories = ['Alle', ...allTags];
+    const handleSearch = () => {
+        const q = searchQuery.trim();
+        if (q.length === 0) {
+            router.push('/documents?tag=Alle');
+        } else {
+            router.push(`/documents?tag=Alle&q=${encodeURIComponent(q)}`);
+        }
+    };
 
-    const filteredDocuments = documents.filter(doc => {
-        const q = searchQuery.toLowerCase();
-        const matchesSearch =
-            doc.title.toLowerCase().includes(q) ||
-            doc.correspondent.toLowerCase().includes(q) ||
-            doc.tags.some(tag => tag.toLowerCase().includes(q));
+    const handleTilePress = (tag: string) => {
+        router.push(`/documents?tag=${encodeURIComponent(tag)}`);
+    };
 
-        const matchesCategory =
-            selectedCategory && selectedCategory !== 'Alle'
-                ? doc.tags.some(tag => tag.toLowerCase() === selectedCategory.toLowerCase())
-                : true;
+    const tiles: TileItem[] = [
+        { tag: 'Alle', count: totalCount, isAll: true },
+        ...tags.map(tag => ({ tag, count: tagCounts[tag] ?? 0, isAll: false })),
+    ];
 
-        return matchesSearch && matchesCategory;
-    });
-
-    const renderDocumentItem: ListRenderItem<Document> = ({ item }) => {
-        const isImageDoc =
-            item.mime_type?.startsWith('image/') ||
-            ['jpg', 'jpeg', 'png', 'webp'].includes(item.document_type.toLowerCase());
-
+    const renderTile: ListRenderItem<TileItem> = ({ item, index }) => {
+        const isOdd = index % 2 !== 0;
         return (
             <TouchableOpacity
-                style={styles.card}
-                onPress={() => router.push(`/document/${item.id}`)}
+                style={[
+                    styles.tile,
+                    item.isAll ? styles.tileAll : styles.tileTag,
+                    isOdd && styles.tileRight,
+                ]}
+                onPress={() => handleTilePress(item.tag)}
                 activeOpacity={0.75}
             >
-                <View style={styles.cardHeader}>
-                    <Text style={styles.title} numberOfLines={1}>
-                        {item.title}
-                    </Text>
-                    <Text
-                        style={[styles.typeTag, isImageDoc ? styles.typeTagImage : styles.typeTagPdf]}
-                        numberOfLines={1}
-                    >
-                        {item.document_type}
-                    </Text>
-                </View>
-
-                <View style={styles.metaContainer}>
-                    <Text style={styles.subtext} numberOfLines={1}>
-                        🏢 {item.correspondent}
-                    </Text>
-                    <Text style={styles.subtext}>📅 {item.created}</Text>
-                </View>
-
-                {item.tags.length > 0 && (
-                    <View style={styles.tagContainer}>
-                        {item.tags.map((tag, index) => (
-                            <View key={`${item.id}-${tag}-${index}`} style={styles.tagPill}>
-                                <Text style={styles.tagText}>#{tag}</Text>
-                            </View>
-                        ))}
-                    </View>
-                )}
+                <Text
+                    style={[styles.tileTag_, item.isAll ? styles.tileTagTextAll : styles.tileTagTextNormal]}
+                    numberOfLines={2}
+                >
+                    {item.isAll ? 'Alle' : `#${item.tag}`}
+                </Text>
+                <Text style={[styles.tileCount, item.isAll ? styles.tileCountAll : styles.tileCountNormal]}>
+                    {item.count} {item.count === 1 ? 'Dokument' : 'Dokumente'}
+                </Text>
             </TouchableOpacity>
         );
     };
@@ -120,7 +99,7 @@ export default function HomeScreen() {
         <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
             <StatusBar style="dark" />
 
-            {/* Header mit Westie-Logo links */}
+            {/* Header */}
             <View style={styles.headerContainer}>
                 <View style={styles.headerTopRow}>
                     <View style={styles.headerLeftGroup}>
@@ -141,18 +120,14 @@ export default function HomeScreen() {
                             onPress={() => router.push('/scan')}
                             activeOpacity={0.75}
                         >
-                            <Text style={styles.scanButtonText} numberOfLines={1}>
-                                📷 Scannen
-                            </Text>
+                            <Text style={styles.scanButtonText} numberOfLines={1}>📷 Scannen</Text>
                         </TouchableOpacity>
                         <TouchableOpacity
                             style={styles.uploadButton}
                             onPress={() => router.push('/upload')}
                             activeOpacity={0.75}
                         >
-                            <Text style={styles.uploadButtonText} numberOfLines={1}>
-                                + Hochladen
-                            </Text>
+                            <Text style={styles.uploadButtonText} numberOfLines={1}>+ Hochladen</Text>
                         </TouchableOpacity>
                     </View>
                 </View>
@@ -160,7 +135,7 @@ export default function HomeScreen() {
                 <Text style={styles.headerSubtitle}>
                     {loading
                         ? 'Lade Dokumente vom Server…'
-                        : `${documents.length} Dokumente vom Server geladen`}
+                        : `${totalCount} Dokumente vom Server geladen`}
                 </Text>
             </View>
 
@@ -175,6 +150,7 @@ export default function HomeScreen() {
                         value={searchQuery}
                         onChangeText={setSearchQuery}
                         returnKeyType="search"
+                        onSubmitEditing={handleSearch}
                     />
                     {searchQuery.length > 0 && (
                         <TouchableOpacity
@@ -187,46 +163,19 @@ export default function HomeScreen() {
                 </View>
             </View>
 
-            {/* Horizontal scrollbare Tag-Chips */}
-            <View style={styles.filterContainer}>
-                <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={styles.chipScrollContent}
-                    keyboardShouldPersistTaps="handled"
-                >
-                    {categories.map(item => {
-                        const isSelected =
-                            selectedCategory === item || (item === 'Alle' && !selectedCategory);
-                        return (
-                            <TouchableOpacity
-                                key={item}
-                                style={[styles.chip, isSelected && styles.chipSelected]}
-                                onPress={() => setSelectedCategory(item)}
-                                activeOpacity={0.75}
-                            >
-                                <Text style={[styles.chipText, isSelected && styles.chipTextSelected]}>
-                                    {item === 'Alle' ? 'Alle' : `#${item}`}
-                                </Text>
-                            </TouchableOpacity>
-                        );
-                    })}
-                </ScrollView>
-            </View>
-
-            {/* Dokumentenliste */}
+            {/* Kachel-Grid */}
             <FlatList
-                data={filteredDocuments}
-                renderItem={renderDocumentItem}
-                keyExtractor={item => item.id}
-                contentContainerStyle={styles.listContainer}
+                data={tiles}
+                renderItem={renderTile}
+                keyExtractor={item => item.tag}
+                numColumns={2}
+                columnWrapperStyle={styles.row}
+                contentContainerStyle={styles.gridContainer}
                 showsVerticalScrollIndicator={false}
                 ListEmptyComponent={
-                    <Text style={styles.emptyText}>
-                        {loading
-                            ? 'Verbindung zu Paperless wird aufgebaut…'
-                            : 'Keine passenden Dokumente gefunden.'}
-                    </Text>
+                    loading
+                        ? <Text style={styles.emptyText}>Verbindung zu Paperless wird aufgebaut…</Text>
+                        : undefined
                 }
             />
         </SafeAreaView>
@@ -239,6 +188,7 @@ const styles = StyleSheet.create({
         backgroundColor: PALETTE.bg,
     },
 
+    // Header
     headerContainer: {
         paddingHorizontal: 16,
         paddingTop: 14,
@@ -314,10 +264,13 @@ const styles = StyleSheet.create({
         fontWeight: '600',
     },
 
+    // Suchleiste
     searchContainer: {
         paddingHorizontal: 16,
-        paddingVertical: 8,
+        paddingVertical: 10,
         backgroundColor: PALETTE.surface,
+        borderBottomWidth: 1,
+        borderBottomColor: PALETTE.border,
     },
     searchBox: {
         flexDirection: 'row',
@@ -345,110 +298,56 @@ const styles = StyleSheet.create({
         paddingHorizontal: 4,
     },
 
-    filterContainer: {
-        backgroundColor: PALETTE.surface,
-        paddingTop: 4,
-        paddingBottom: 12,
-        borderBottomWidth: 1,
-        borderBottomColor: PALETTE.border,
-    },
-    chipScrollContent: {
-        paddingHorizontal: 16,
-        gap: 8,
-    },
-    chip: {
-        paddingHorizontal: 13,
-        paddingVertical: 6,
-        borderRadius: 18,
-        backgroundColor: PALETTE.surfaceSoft,
-        borderWidth: 1,
-        borderColor: PALETTE.border,
-    },
-    chipSelected: {
-        backgroundColor: PALETTE.primary,
-        borderColor: PALETTE.primary,
-    },
-    chipText: {
-        fontSize: 13,
-        color: PALETTE.textMain,
-        fontWeight: '500',
-    },
-    chipTextSelected: {
-        color: '#ffffff',
-        fontWeight: '600',
-    },
-
-    listContainer: {
-        padding: 16,
+    // Grid
+    gridContainer: {
+        padding: 12,
         paddingBottom: 24,
     },
-    card: {
-        backgroundColor: PALETTE.surface,
-        padding: 15,
-        borderRadius: 14,
-        marginBottom: 10,
-        borderWidth: 1,
-        borderColor: PALETTE.border,
-    },
-    cardHeader: {
-        flexDirection: 'row',
+    row: {
         justifyContent: 'space-between',
-        alignItems: 'center',
-        marginBottom: 8,
-        gap: 8,
     },
-    title: {
-        fontSize: 16,
-        fontWeight: '600',
-        color: PALETTE.textMain,
+    tile: {
         flex: 1,
-    },
-    typeTag: {
-        fontSize: 11,
-        fontWeight: '600',
-        paddingHorizontal: 8,
-        paddingVertical: 3,
-        borderRadius: 6,
-        textTransform: 'lowercase',
-    },
-    typeTagPdf: {
-        backgroundColor: PALETTE.primarySoft,
-        color: PALETTE.primaryText,
-    },
-    typeTagImage: {
-        backgroundColor: PALETTE.sageSoft,
-        color: PALETTE.sageText,
-    },
-    metaContainer: {
-        flexDirection: 'row',
+        marginBottom: 10,
+        borderRadius: 14,
+        padding: 16,
+        minHeight: 90,
         justifyContent: 'space-between',
-        alignItems: 'center',
-        gap: 8,
     },
-    subtext: {
-        fontSize: 13,
-        color: PALETTE.textMuted,
-        flexShrink: 1,
+    tileRight: {
+        marginLeft: 10,
     },
-    tagContainer: {
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        gap: 6,
-        marginTop: 10,
+    tileAll: {
+        backgroundColor: PALETTE.primary,
     },
-    tagPill: {
-        backgroundColor: PALETTE.surfaceSoft,
+    tileTag: {
+        backgroundColor: PALETTE.surface,
         borderWidth: 1,
         borderColor: PALETTE.border,
-        paddingHorizontal: 8,
-        paddingVertical: 3,
-        borderRadius: 10,
     },
-    tagText: {
-        color: PALETTE.textMuted,
-        fontSize: 11,
+    // text styles — named to avoid collision with the `tag` data prop
+    tileTag_: {
+        fontSize: 15,
+        fontWeight: '700',
+        marginBottom: 8,
+    },
+    tileTagTextAll: {
+        color: '#ffffff',
+    },
+    tileTagTextNormal: {
+        color: PALETTE.textMain,
+    },
+    tileCount: {
+        fontSize: 12,
         fontWeight: '500',
     },
+    tileCountAll: {
+        color: 'rgba(255,255,255,0.8)',
+    },
+    tileCountNormal: {
+        color: PALETTE.textMuted,
+    },
+
     emptyText: {
         textAlign: 'center',
         color: PALETTE.textMuted,
