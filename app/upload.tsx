@@ -16,6 +16,25 @@ import { pagesToPdf } from '../src/utils/pagesToPdf';
 
 const MAX_RETRIES = 2;
 
+const PALETTE = {
+    bg: '#f3f1ec',
+    surface: '#ffffff',
+    surfaceSoft: '#f7f5f0',
+    border: '#e5e2dc',
+    primary: '#1f6f78',
+    primarySoft: '#e3f0ee',
+    primaryText: '#165259',
+    textMain: '#1f292b',
+    textMuted: '#647072',
+    placeholder: '#8f9a9c',
+    error: '#c92a2a',
+    errorSoft: '#fff5f5',
+    errorBorder: '#ffc9c9',
+    warning: '#d9480f',
+    success: '#2b8a3e',
+    disabled: '#adb5bd',
+};
+
 export default function UploadScreen() {
     const router = useRouter();
     const { source, fileUri: sharedFileUri, mimeType: sharedMimeType } = useLocalSearchParams<{
@@ -47,22 +66,19 @@ export default function UploadScreen() {
     const [uploadProgress, setUploadProgress] = useState(0);
     const [uploadSuccess, setUploadSuccess] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    // Cache the generated PDF URI so retry after a network failure works (C1 fix)
     const [cachedPdfUri, setCachedPdfUri] = useState<string | null>(null);
 
-    // Initialise file state from source param (I1 fix: include params in deps)
     useEffect(() => {
         if (source === 'share' && sharedFileUri) {
-            // Derive filename from URI or use mimeType-based fallback
             const rawName = decodeURIComponent(sharedFileUri).split('/').pop() ?? '';
-            const derivedName = rawName.length > 0 ? rawName : (sharedMimeType === 'application/pdf' ? 'dokument.pdf' : 'bild.jpg');
+            const derivedName = rawName.length > 0
+                ? rawName
+                : (sharedMimeType === 'application/pdf' ? 'dokument.pdf' : 'bild.jpg');
             setFileUri(sharedFileUri);
             setFileMime(sharedMimeType ?? 'application/pdf');
             setFileName(derivedName);
             setTitle(derivedName.replace(/\.[^.]+$/, ''));
         }
-        // source=scan: file not set here — PDF generated lazily in handleUpload
-        // source=picker or undefined: handled by handlePickFile
     }, [source, sharedFileUri, sharedMimeType]);
 
     useEffect(() => {
@@ -116,7 +132,6 @@ export default function UploadScreen() {
             setUploadProgress(0);
             setError(null);
             if (cachedPdfUri) {
-                // Reuse previously generated PDF on retry (C1 fix)
                 uri = cachedPdfUri;
                 mime = 'application/pdf';
                 name = `scan-${Date.now()}.pdf`;
@@ -127,12 +142,13 @@ export default function UploadScreen() {
                     setError('Keine gescannten Seiten vorhanden.');
                     return;
                 }
-                // Single image: upload directly (avoids PDF conversion issues with Tesseract)
                 if (scanPages.length === 1 && scanPages[0].mimeType) {
                     const page = scanPages[0];
-                    const ext = page.mimeType === 'image/png' ? 'png' : 'jpg';
+                    const mimeType = page.mimeType;
+                    if (!mimeType) return;
+                    const ext = mimeType === 'image/png' ? 'png' : 'jpg';
                     uri = page.uri;
-                    mime = page.mimeType!;
+                    mime = mimeType;
                     name = `scan-${Date.now()}.${ext}`;
                 } else {
                     try {
@@ -140,7 +156,6 @@ export default function UploadScreen() {
                         mime = 'application/pdf';
                         name = `scan-${Date.now()}.pdf`;
                         setCachedPdfUri(uri);
-                        // Don't clear yet — only clear after successful upload
                     } catch {
                         setUploading(false);
                         setError('PDF-Erstellung fehlgeschlagen. Bitte erneut versuchen.');
@@ -174,11 +189,10 @@ export default function UploadScreen() {
                 );
                 setUploading(false);
                 setUploadSuccess(true);
-                clearScanPages(); // C1 fix: clear only after successful upload
+                clearScanPages();
                 return;
             } catch (e) {
                 lastError = e instanceof Error ? e : new Error(String(e));
-                // Review Focus #4: only retry on network_error, not on HTTP 4xx
                 if (!lastError.message.startsWith('network_error')) break;
             }
         }
@@ -196,52 +210,53 @@ export default function UploadScreen() {
         setFileName('');
         setTitle('');
         setFileMime('application/pdf');
+        setCachedPdfUri(null);
         setUploadProgress(0);
         setError(null);
     };
 
-    // Determine whether file is "ready" (either picked, shared, or scan source)
     const fileReady = source === 'scan'
         ? getScanPages().length > 0
         : fileUri !== null;
 
-    const scanPageCount = source === 'scan' ? getScanPages().length : 0;
+    const scanPages = source === 'scan' ? getScanPages() : [];
+    const scanPageCount = scanPages.length;
+    const isSingleImageScan = scanPageCount === 1 && !!scanPages[0]?.mimeType;
 
     return (
         <SafeAreaView style={styles.container} edges={['bottom', 'left', 'right']}>
             <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
 
                 {uploadSuccess ? (
-                    // ── Success state ──
                     <View style={styles.successCard}>
                         <Text style={styles.successIcon}>✓</Text>
                         <Text style={styles.successText}>Dokument erfolgreich hochgeladen.</Text>
-                        <TouchableOpacity style={styles.secondaryButton} onPress={handleReset} activeOpacity={0.7}>
+                        <TouchableOpacity style={styles.secondaryButton} onPress={handleReset} activeOpacity={0.75}>
                             <Text style={styles.secondaryButtonText}>Weitere Datei hochladen</Text>
                         </TouchableOpacity>
-                        <TouchableOpacity style={styles.uploadButton} onPress={() => router.replace('/(tabs)')} activeOpacity={0.7}>
+                        <TouchableOpacity style={styles.doneButton} onPress={() => router.replace('/(tabs)')} activeOpacity={0.75}>
                             <Text style={styles.uploadButtonText}>Zu den Dokumenten</Text>
                         </TouchableOpacity>
                     </View>
                 ) : (
                     <>
-                        {/* ── File source UI ── */}
                         {source === 'scan' ? (
                             <View style={styles.fileCard}>
                                 <Text style={styles.fileCardLabel}>Gescannte Seiten</Text>
                                 <Text style={styles.fileCardName}>
-                                    {scanPageCount} Seite{scanPageCount !== 1 ? 'n' : ''} werden als PDF exportiert
+                                    {isSingleImageScan
+                                        ? '1 Seite wird direkt als Bild übertragen'
+                                        : `${scanPageCount} Seite${scanPageCount !== 1 ? 'n' : ''} werden als PDF exportiert`}
                                 </Text>
                             </View>
                         ) : (
-                            <TouchableOpacity style={styles.pickButton} onPress={handlePickFile} activeOpacity={0.7}>
+                            <TouchableOpacity style={styles.pickButton} onPress={handlePickFile} activeOpacity={0.75}>
                                 <Text style={styles.pickButtonText}>📎  Datei auswählen</Text>
                             </TouchableOpacity>
                         )}
 
                         {fileReady && (
                             <>
-                                {/* Show file card for picker/share */}
                                 {source !== 'scan' && fileUri && (
                                     <View style={styles.fileCard}>
                                         <Text style={styles.fileCardLabel}>Ausgewählte Datei</Text>
@@ -249,22 +264,20 @@ export default function UploadScreen() {
                                     </View>
                                 )}
 
-                                {/* Title */}
                                 <Text style={styles.fieldLabel}>Dokumenttitel</Text>
                                 <TextInput
                                     style={styles.input}
                                     value={title}
                                     onChangeText={setTitle}
                                     placeholder="Titel eingeben…"
-                                    placeholderTextColor="#adb5bd"
+                                    placeholderTextColor={PALETTE.placeholder}
                                     editable={!uploading}
                                     returnKeyType="done"
                                 />
 
-                                {/* Master data */}
                                 {masterDataLoading ? (
                                     <View style={styles.mdLoading}>
-                                        <ActivityIndicator size="small" color="#228be6" />
+                                        <ActivityIndicator size="small" color={PALETTE.primary} />
                                         <Text style={styles.mdLoadingText}>Stammdaten werden geladen…</Text>
                                     </View>
                                 ) : (
@@ -281,7 +294,9 @@ export default function UploadScreen() {
                                                         style={[styles.chip, correspondentId === null && styles.chipSelected]}
                                                         onPress={() => setCorrespondentId(null)}
                                                     >
-                                                        <Text style={[styles.chipText, correspondentId === null && styles.chipTextSelected]}>Kein Absender</Text>
+                                                        <Text style={[styles.chipText, correspondentId === null && styles.chipTextSelected]}>
+                                                            Kein Absender
+                                                        </Text>
                                                     </TouchableOpacity>
                                                     {correspondents.map(c => (
                                                         <TouchableOpacity
@@ -289,7 +304,9 @@ export default function UploadScreen() {
                                                             style={[styles.chip, correspondentId === c.id && styles.chipSelected]}
                                                             onPress={() => setCorrespondentId(correspondentId === c.id ? null : c.id)}
                                                         >
-                                                            <Text style={[styles.chipText, correspondentId === c.id && styles.chipTextSelected]}>{c.name}</Text>
+                                                            <Text style={[styles.chipText, correspondentId === c.id && styles.chipTextSelected]}>
+                                                                {c.name}
+                                                            </Text>
                                                         </TouchableOpacity>
                                                     ))}
                                                 </View>
@@ -308,7 +325,9 @@ export default function UploadScreen() {
                                                                 style={[styles.chip, selected && styles.chipSelected]}
                                                                 onPress={() => toggleTag(t.id)}
                                                             >
-                                                                <Text style={[styles.chipText, selected && styles.chipTextSelected]}>#{t.name}</Text>
+                                                                <Text style={[styles.chipText, selected && styles.chipTextSelected]}>
+                                                                    #{t.name}
+                                                                </Text>
                                                             </TouchableOpacity>
                                                         );
                                                     })}
@@ -324,7 +343,9 @@ export default function UploadScreen() {
                                                         style={[styles.chip, storagePathId === null && styles.chipSelected]}
                                                         onPress={() => setStoragePathId(null)}
                                                     >
-                                                        <Text style={[styles.chipText, storagePathId === null && styles.chipTextSelected]}>Standard</Text>
+                                                        <Text style={[styles.chipText, storagePathId === null && styles.chipTextSelected]}>
+                                                            Standard
+                                                        </Text>
                                                     </TouchableOpacity>
                                                     {storagePaths.map(s => (
                                                         <TouchableOpacity
@@ -332,7 +353,9 @@ export default function UploadScreen() {
                                                             style={[styles.chip, storagePathId === s.id && styles.chipSelected]}
                                                             onPress={() => setStoragePathId(storagePathId === s.id ? null : s.id)}
                                                         >
-                                                            <Text style={[styles.chipText, storagePathId === s.id && styles.chipTextSelected]}>{s.name}</Text>
+                                                            <Text style={[styles.chipText, storagePathId === s.id && styles.chipTextSelected]}>
+                                                                {s.name}
+                                                            </Text>
                                                         </TouchableOpacity>
                                                     ))}
                                                 </View>
@@ -341,7 +364,6 @@ export default function UploadScreen() {
                                     </>
                                 )}
 
-                                {/* Progress bar */}
                                 {uploading && (
                                     <>
                                         <View style={styles.progressBarTrack}>
@@ -357,7 +379,7 @@ export default function UploadScreen() {
                                         <TouchableOpacity
                                             style={styles.retryButton}
                                             onPress={handleUpload}
-                                            activeOpacity={0.7}
+                                            activeOpacity={0.75}
                                         >
                                             <Text style={styles.retryButtonText}>Erneut versuchen</Text>
                                         </TouchableOpacity>
@@ -369,7 +391,7 @@ export default function UploadScreen() {
                                         style={[styles.uploadButton, uploading && styles.uploadButtonDisabled]}
                                         onPress={handleUpload}
                                         disabled={uploading}
-                                        activeOpacity={0.7}
+                                        activeOpacity={0.75}
                                     >
                                         {uploading
                                             ? <ActivityIndicator size="small" color="#ffffff" />
@@ -388,72 +410,82 @@ export default function UploadScreen() {
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1, backgroundColor: '#f4f6f8' },
+    container: { flex: 1, backgroundColor: PALETTE.bg },
     content: { padding: 20 },
 
     pickButton: {
-        backgroundColor: '#ffffff', borderRadius: 12, paddingVertical: 48,
-        alignItems: 'center', borderWidth: 2, borderColor: '#dee2e6', borderStyle: 'dashed',
+        backgroundColor: PALETTE.surface, borderRadius: 12, paddingVertical: 48,
+        alignItems: 'center', borderWidth: 2, borderColor: PALETTE.border, borderStyle: 'dashed',
     },
-    pickButtonText: { fontSize: 16, color: '#228be6', fontWeight: '600' },
+    pickButtonText: { fontSize: 16, color: PALETTE.primaryText, fontWeight: '600' },
 
     fileCard: {
-        marginTop: 20, backgroundColor: '#e7f5ff', borderRadius: 10,
-        padding: 14, borderLeftWidth: 4, borderLeftColor: '#228be6',
+        marginTop: 20, backgroundColor: PALETTE.primarySoft, borderRadius: 10,
+        padding: 14, borderLeftWidth: 4, borderLeftColor: PALETTE.primary,
     },
-    fileCardLabel: { fontSize: 11, color: '#1971c2', fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 4 },
-    fileCardName: { fontSize: 14, color: '#1a1a1a', fontWeight: '500' },
+    fileCardLabel: {
+        fontSize: 11, color: PALETTE.primaryText, fontWeight: '600',
+        textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 4,
+    },
+    fileCardName: { fontSize: 14, color: PALETTE.textMain, fontWeight: '500' },
 
-    fieldLabel: { fontSize: 12, color: '#adb5bd', fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5, marginTop: 20, marginBottom: 8 },
+    fieldLabel: {
+        fontSize: 12, color: PALETTE.textMuted, fontWeight: '600',
+        textTransform: 'uppercase', letterSpacing: 0.5, marginTop: 20, marginBottom: 8,
+    },
     input: {
-        backgroundColor: '#ffffff', borderRadius: 8, paddingHorizontal: 14,
-        paddingVertical: 11, fontSize: 15, color: '#212529',
-        borderWidth: 1, borderColor: '#dee2e6',
+        backgroundColor: PALETTE.surface, borderRadius: 8, paddingHorizontal: 14,
+        paddingVertical: 11, fontSize: 15, color: PALETTE.textMain,
+        borderWidth: 1, borderColor: PALETTE.border,
     },
 
     mdLoading: { flexDirection: 'row', alignItems: 'center', marginTop: 20, gap: 10 },
-    mdLoadingText: { fontSize: 14, color: '#6c757d' },
-    mdErrorText: { marginTop: 12, fontSize: 13, color: '#fd7e14' },
+    mdLoadingText: { fontSize: 14, color: PALETTE.textMuted },
+    mdErrorText: { marginTop: 12, fontSize: 13, color: PALETTE.warning },
 
     chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     chip: {
         paddingHorizontal: 12, paddingVertical: 7, borderRadius: 20,
-        backgroundColor: '#f1f3f5', borderWidth: 1, borderColor: '#dee2e6',
+        backgroundColor: PALETTE.surface, borderWidth: 1, borderColor: PALETTE.border,
     },
-    chipSelected: { backgroundColor: '#228be6', borderColor: '#228be6' },
-    chipText: { fontSize: 13, color: '#495057', fontWeight: '500' },
-    chipTextSelected: { color: '#ffffff' },
+    chipSelected: { backgroundColor: PALETTE.primary, borderColor: PALETTE.primary },
+    chipText: { fontSize: 13, color: PALETTE.textMain, fontWeight: '500' },
+    chipTextSelected: { color: '#ffffff', fontWeight: '600' },
 
     progressBarTrack: {
-        height: 6, backgroundColor: '#dee2e6', borderRadius: 3,
+        height: 6, backgroundColor: PALETTE.border, borderRadius: 3,
         marginTop: 16, overflow: 'hidden',
     },
-    progressBarFill: { height: 6, backgroundColor: '#228be6', borderRadius: 3 },
-    progressText: { fontSize: 12, color: '#6c757d', textAlign: 'center', marginTop: 4 },
+    progressBarFill: { height: 6, backgroundColor: PALETTE.primary, borderRadius: 3 },
+    progressText: { fontSize: 12, color: PALETTE.textMuted, textAlign: 'center', marginTop: 4 },
 
-    errorText: { marginTop: 12, fontSize: 14, color: '#fa5252' },
+    errorText: { marginTop: 12, fontSize: 14, color: PALETTE.error },
     retryButton: {
-        marginTop: 12, backgroundColor: '#fff5f5', borderRadius: 10,
+        marginTop: 12, backgroundColor: PALETTE.errorSoft, borderRadius: 10,
         paddingVertical: 12, alignItems: 'center',
-        borderWidth: 1, borderColor: '#ffc9c9',
+        borderWidth: 1, borderColor: PALETTE.errorBorder,
     },
-    retryButtonText: { color: '#fa5252', fontSize: 14, fontWeight: '600' },
+    retryButtonText: { color: PALETTE.error, fontSize: 14, fontWeight: '600' },
 
     uploadButton: {
-        marginTop: 24, backgroundColor: '#228be6', borderRadius: 10,
+        marginTop: 24, backgroundColor: PALETTE.primary, borderRadius: 10,
         paddingVertical: 14, alignItems: 'center',
     },
-    uploadButtonDisabled: { backgroundColor: '#adb5bd' },
+    uploadButtonDisabled: { backgroundColor: PALETTE.disabled },
     uploadButtonText: { color: '#ffffff', fontSize: 16, fontWeight: '600' },
 
     successCard: {
         marginTop: 40, alignItems: 'center', gap: 16,
     },
-    successIcon: { fontSize: 48, color: '#40c057' },
-    successText: { fontSize: 16, color: '#212529', fontWeight: '600', textAlign: 'center' },
+    successIcon: { fontSize: 48, color: PALETTE.success },
+    successText: { fontSize: 16, color: PALETTE.textMain, fontWeight: '600', textAlign: 'center' },
     secondaryButton: {
-        width: '100%', backgroundColor: '#f1f3f5', borderRadius: 10,
+        width: '100%', backgroundColor: PALETTE.primarySoft, borderRadius: 10,
         paddingVertical: 13, alignItems: 'center',
     },
-    secondaryButtonText: { color: '#228be6', fontSize: 15, fontWeight: '600' },
+    secondaryButtonText: { color: PALETTE.primaryText, fontSize: 15, fontWeight: '600' },
+    doneButton: {
+        width: '100%', backgroundColor: PALETTE.primary, borderRadius: 10,
+        paddingVertical: 14, paddingHorizontal: 20, alignItems: 'center',
+    },
 });

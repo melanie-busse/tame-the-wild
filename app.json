@@ -2,12 +2,17 @@
   "expo": {
     "name": "mobile",
     "slug": "mobile",
+    "scheme": "tame-the-wild",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSCameraUsageDescription": "TameTheWild benötigt Kamerazugriff zum Scannen von Dokumenten.",
+        "NSPhotoLibraryUsageDescription": "TameTheWild benötigt Zugriff auf deine Fotos, um Dokumente zu importieren."
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -25,7 +30,22 @@
     "plugins": [
       "expo-router",
       "expo-status-bar",
-      "expo-image"
+      "expo-image",
+      "expo-secure-store",
+      ["react-native-document-scanner-plugin", {}],
+      ["expo-image-picker", {
+        "photosPermission": "TameTheWild benötigt Zugriff auf deine Fotos, um Dokumente zu importieren.",
+        "cameraPermission": "TameTheWild benötigt Kamerazugriff zum Scannen von Dokumenten."
+      }],
+      ["expo-share-intent", {
+        "iosActivationRules": {
+          "NSExtensionActivationSupportsWebURLWithMaxCount": 0,
+          "NSExtensionActivationSupportsImageWithMaxCount": 10,
+          "NSExtensionActivationSupportsMovieWithMaxCount": 0,
+          "NSExtensionActivationSupportsFileWithMaxCount": 10
+        },
+        "androidIntentFilters": ["image/*", "application/pdf"]
+      }]
     ]
   }
 }

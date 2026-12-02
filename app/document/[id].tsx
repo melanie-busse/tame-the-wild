@@ -19,6 +19,23 @@ function isImageMime(mimeType?: string): boolean {
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
+const PALETTE = {
+    bg: '#f3f1ec',
+    surface: '#ffffff',
+    surfaceSoft: '#f7f5f0',
+    border: '#e5e2dc',
+    primary: '#1f6f78',
+    primarySoft: '#e3f0ee',
+    primaryText: '#165259',
+    sageSoft: '#e8f0e6',
+    sageText: '#356844',
+    textMain: '#1f292b',
+    textMuted: '#647072',
+    placeholder: '#8f9a9c',
+    error: '#c92a2a',
+    disabled: '#adb5bd',
+};
+
 export default function DocumentDetailScreen() {
     const { id } = useLocalSearchParams();
     const docId = (Array.isArray(id) ? id[0] : id) ?? '';
@@ -108,7 +125,7 @@ export default function DocumentDetailScreen() {
             } else {
                 setPdfUri(uri);
             }
-        } catch (e) {
+        } catch {
             Alert.alert('Fehler', 'Dokument konnte nicht geladen werden.');
             setViewerVisible(false);
         } finally {
@@ -132,7 +149,7 @@ export default function DocumentDetailScreen() {
                     ? `${getBaseUrl()}/documents/${docId}/download/?original=true`
                     : `${getBaseUrl()}/documents/${docId}/download/`;
                 const result = await FileSystem.downloadAsync(downloadUrl, localPath, {
-                    headers: { Authorization: getApiToken() },
+                    headers: { Authorization: `Token ${getApiToken()}` },
                 });
                 uri = result.uri;
             }
@@ -148,7 +165,7 @@ export default function DocumentDetailScreen() {
             } else {
                 await Print.printAsync({ uri });
             }
-        } catch (e) {
+        } catch {
             Alert.alert('Fehler', 'Drucken fehlgeschlagen.');
         } finally {
             setPrinting(false);
@@ -170,7 +187,7 @@ export default function DocumentDetailScreen() {
     if (loading) {
         return (
             <SafeAreaView style={styles.centerContainer}>
-                <ActivityIndicator size="large" color="#228be6" />
+                <ActivityIndicator size="large" color={PALETTE.primary} />
                 <Text style={styles.loadingText}>Lade Dokumentdetails...</Text>
             </SafeAreaView>
         );
@@ -185,6 +202,7 @@ export default function DocumentDetailScreen() {
     }
 
     const thumbnailUrl = `${getBaseUrl()}/documents/${docId}/thumb/`;
+    const isImageDoc = isImageMime(document.mime_type);
 
     return (
         <SafeAreaView style={styles.container} edges={['bottom', 'left', 'right']}>
@@ -193,25 +211,27 @@ export default function DocumentDetailScreen() {
 
                     {/* Header: Typ + Datum + Bearbeiten-Button */}
                     <View style={styles.headerRow}>
-                        <Text style={styles.typeTag}>{document.document_type}</Text>
+                        <Text style={[styles.typeTag, isImageDoc ? styles.typeTagImage : styles.typeTagPdf]}>
+                            {document.document_type}
+                        </Text>
                         <View style={styles.headerRight}>
                             <Text style={styles.dateText}>📅 {document.created}</Text>
                             <View style={styles.headerActions}>
                                 <TouchableOpacity
                                     style={styles.editButton}
                                     onPress={() => setEditModalVisible(true)}
-                                    activeOpacity={0.7}
+                                    activeOpacity={0.75}
                                 >
                                     <Text style={styles.editButtonText}>✏️ Bearbeiten</Text>
                                 </TouchableOpacity>
                                 <TouchableOpacity
                                     style={[styles.editButton, printing && styles.editButtonDisabled]}
                                     onPress={handlePrint}
-                                    activeOpacity={0.7}
+                                    activeOpacity={0.75}
                                     disabled={printing}
                                 >
                                     {printing
-                                        ? <ActivityIndicator size="small" color="#495057" />
+                                        ? <ActivityIndicator size="small" color={PALETTE.primaryText} />
                                         : <Text style={styles.editButtonText}>🖨️ Drucken</Text>
                                     }
                                 </TouchableOpacity>
@@ -235,7 +255,7 @@ export default function DocumentDetailScreen() {
                             transition={200}
                         />
                         <View style={styles.thumbnailOverlay}>
-                            <Text style={styles.thumbnailOverlayText}>📄 Tippen für Vollbild-PDF</Text>
+                            <Text style={styles.thumbnailOverlayText}>📄 Tippen für Vollansicht</Text>
                         </View>
                     </TouchableOpacity>
 
@@ -250,7 +270,9 @@ export default function DocumentDetailScreen() {
                         <View style={styles.tagContainer}>
                             {document.tags.length > 0 ? (
                                 document.tags.map((tag, index) => (
-                                    <Text key={index} style={styles.tag}>#{tag}</Text>
+                                    <View key={index} style={styles.tagPill}>
+                                        <Text style={styles.tagText}>#{tag}</Text>
+                                    </View>
                                 ))
                             ) : (
                                 <Text style={styles.noTagsText}>Keine Tags vorhanden</Text>
@@ -278,7 +300,7 @@ export default function DocumentDetailScreen() {
                     <View style={styles.notesSection}>
                         <Text style={styles.metaLabel}>Notizen</Text>
                         {notesLoading ? (
-                            <ActivityIndicator size="small" color="#228be6" style={{ marginVertical: 8 }} />
+                            <ActivityIndicator size="small" color={PALETTE.primary} style={{ marginVertical: 8 }} />
                         ) : notes.length > 0 ? (
                             notes.map(n => (
                                 <View key={n.id} style={styles.noteCard}>
@@ -295,7 +317,7 @@ export default function DocumentDetailScreen() {
                                 value={newNoteText}
                                 onChangeText={setNewNoteText}
                                 placeholder="Neue Notiz…"
-                                placeholderTextColor="#adb5bd"
+                                placeholderTextColor={PALETTE.placeholder}
                                 multiline
                                 editable={!addingNote}
                             />
@@ -303,7 +325,7 @@ export default function DocumentDetailScreen() {
                                 style={[styles.noteAddButton, (!newNoteText.trim() || addingNote) && styles.noteAddButtonDisabled]}
                                 onPress={handleAddNote}
                                 disabled={!newNoteText.trim() || addingNote}
-                                activeOpacity={0.7}
+                                activeOpacity={0.75}
                             >
                                 {addingNote
                                     ? <ActivityIndicator size="small" color="#ffffff" />
@@ -331,9 +353,9 @@ export default function DocumentDetailScreen() {
                     </TouchableOpacity>
 
                     {pdfDownloading || (!viewerUri && !pdfUri) ? (
-                        <View style={styles.centerContainer}>
-                            <ActivityIndicator size="large" color="#228be6" />
-                            <Text style={styles.loadingText}>Dokument wird geladen…</Text>
+                        <View style={styles.modalCenter}>
+                            <ActivityIndicator size="large" color="#ffffff" />
+                            <Text style={styles.modalLoadingText}>Dokument wird geladen…</Text>
                         </View>
                     ) : isImageMime(document.mime_type) && viewerUri ? (
                         <ScrollView
@@ -378,59 +400,79 @@ export default function DocumentDetailScreen() {
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1, backgroundColor: '#f4f6f8' },
-    centerContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#f4f6f8' },
+    container: { flex: 1, backgroundColor: PALETTE.bg },
+    centerContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: PALETTE.bg },
     scrollContent: { padding: 16 },
-    card: { backgroundColor: '#ffffff', padding: 20, borderRadius: 14, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 5, elevation: 2 },
+    card: {
+        backgroundColor: PALETTE.surface, padding: 20, borderRadius: 14,
+        borderWidth: 1, borderColor: PALETTE.border,
+    },
 
     headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 },
     headerRight: { alignItems: 'flex-end', gap: 6 },
-    typeTag: { backgroundColor: '#e7f5ff', color: '#1971c2', fontSize: 12, fontWeight: '600', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6 },
-    dateText: { fontSize: 13, color: '#6c757d' },
+    typeTag: { fontSize: 12, fontWeight: '600', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6, textTransform: 'lowercase' },
+    typeTagPdf: { backgroundColor: PALETTE.primarySoft, color: PALETTE.primaryText },
+    typeTagImage: { backgroundColor: PALETTE.sageSoft, color: PALETTE.sageText },
+    dateText: { fontSize: 13, color: PALETTE.textMuted },
     headerActions: { flexDirection: 'row', gap: 8 },
-    editButton: { backgroundColor: '#f1f3f5', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 },
+    editButton: { backgroundColor: PALETTE.primarySoft, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 },
     editButtonDisabled: { opacity: 0.5 },
-    editButtonText: { fontSize: 13, color: '#495057', fontWeight: '500' },
-    title: { fontSize: 22, fontWeight: '700', color: '#212529', marginBottom: 16 },
+    editButtonText: { fontSize: 13, color: PALETTE.primaryText, fontWeight: '600' },
+    title: { fontSize: 22, fontWeight: '700', color: PALETTE.textMain, marginBottom: 16 },
 
-    thumbnailContainer: { borderRadius: 10, overflow: 'hidden', backgroundColor: '#f1f3f5', marginBottom: 20 },
+    thumbnailContainer: {
+        borderRadius: 10, overflow: 'hidden', backgroundColor: PALETTE.surfaceSoft,
+        borderWidth: 1, borderColor: PALETTE.border, marginBottom: 20,
+    },
     thumbnail: { width: '100%', height: 220 },
-    thumbnailOverlay: { position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: 'rgba(0,0,0,0.45)', paddingVertical: 8, alignItems: 'center' },
+    thumbnailOverlay: { position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: 'rgba(22, 82, 89, 0.85)', paddingVertical: 8, alignItems: 'center' },
     thumbnailOverlayText: { color: '#ffffff', fontSize: 13, fontWeight: '600' },
 
-    metaBox: { marginBottom: 16, borderTopWidth: 1, borderTopColor: '#f1f3f5', paddingTop: 12 },
-    metaLabel: { fontSize: 12, color: '#adb5bd', marginBottom: 4, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5 },
-    metaValue: { fontSize: 16, color: '#495057', fontWeight: '500' },
+    metaBox: { marginBottom: 16, borderTopWidth: 1, borderTopColor: PALETTE.border, paddingTop: 12 },
+    metaLabel: { fontSize: 12, color: PALETTE.textMuted, marginBottom: 4, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5 },
+    metaValue: { fontSize: 16, color: PALETTE.textMain, fontWeight: '500' },
     tagContainer: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
-    tag: { backgroundColor: '#f8f9fa', color: '#868e96', fontSize: 12, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
-    noTagsText: { fontSize: 14, color: '#adb5bd', fontStyle: 'italic' },
+    tagPill: {
+        backgroundColor: PALETTE.surfaceSoft, borderWidth: 1, borderColor: PALETTE.border,
+        paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10,
+    },
+    tagText: { color: PALETTE.textMuted, fontSize: 12, fontWeight: '500' },
+    noTagsText: { fontSize: 14, color: PALETTE.textMuted, fontStyle: 'italic' },
 
-    ocrSection: { borderTopWidth: 1, borderTopColor: '#f1f3f5', paddingTop: 12, marginTop: 4 },
-    ocrScroll: { maxHeight: 220, backgroundColor: '#f8f9fa', borderRadius: 8, padding: 10, marginTop: 6 },
-    ocrText: { fontSize: 13, color: '#495057', lineHeight: 20, fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace' },
+    ocrSection: { borderTopWidth: 1, borderTopColor: PALETTE.border, paddingTop: 12, marginTop: 4 },
+    ocrScroll: {
+        maxHeight: 220, backgroundColor: PALETTE.surfaceSoft, borderRadius: 8,
+        borderWidth: 1, borderColor: PALETTE.border, padding: 10, marginTop: 6,
+    },
+    ocrText: { fontSize: 13, color: PALETTE.textMain, lineHeight: 20, fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace' },
 
-    notesSection: { borderTopWidth: 1, borderTopColor: '#f1f3f5', paddingTop: 12, marginTop: 4 },
-    noteCard: { backgroundColor: '#f8f9fa', borderRadius: 8, padding: 10, marginBottom: 8 },
-    noteText: { fontSize: 14, color: '#212529', lineHeight: 20 },
-    noteDate: { fontSize: 11, color: '#adb5bd', marginTop: 4 },
+    notesSection: { borderTopWidth: 1, borderTopColor: PALETTE.border, paddingTop: 12, marginTop: 4 },
+    noteCard: {
+        backgroundColor: PALETTE.surfaceSoft, borderRadius: 8,
+        borderWidth: 1, borderColor: PALETTE.border, padding: 10, marginBottom: 8,
+    },
+    noteText: { fontSize: 14, color: PALETTE.textMain, lineHeight: 20 },
+    noteDate: { fontSize: 11, color: PALETTE.textMuted, marginTop: 4 },
     noteInputRow: { flexDirection: 'row', alignItems: 'flex-end', marginTop: 10, gap: 8 },
     noteInput: {
-        flex: 1, backgroundColor: '#ffffff', borderRadius: 8,
+        flex: 1, backgroundColor: PALETTE.surface, borderRadius: 8,
         paddingHorizontal: 12, paddingVertical: 9, fontSize: 14,
-        color: '#212529', borderWidth: 1, borderColor: '#dee2e6',
+        color: PALETTE.textMain, borderWidth: 1, borderColor: PALETTE.border,
         maxHeight: 100,
     },
     noteAddButton: {
         width: 38, height: 38, borderRadius: 19,
-        backgroundColor: '#228be6', justifyContent: 'center', alignItems: 'center',
+        backgroundColor: PALETTE.primary, justifyContent: 'center', alignItems: 'center',
     },
-    noteAddButtonDisabled: { backgroundColor: '#adb5bd' },
-    noteAddButtonText: { color: '#ffffff', fontSize: 22, lineHeight: 26, fontWeight: '400' },
+    noteAddButtonDisabled: { backgroundColor: PALETTE.disabled },
+    noteAddButtonText: { color: '#ffffff', fontSize: 22, lineHeight: 22, fontWeight: '400' },
 
-    loadingText: { marginTop: 10, color: '#6c757d', fontSize: 14 },
-    errorText: { fontSize: 16, color: '#fa5252', fontWeight: '600' },
+    loadingText: { marginTop: 10, color: PALETTE.textMuted, fontSize: 14 },
+    errorText: { fontSize: 16, color: PALETTE.error, fontWeight: '600' },
 
     modalContainer: { flex: 1, backgroundColor: '#1a1a1a' },
+    modalCenter: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+    modalLoadingText: { marginTop: 10, color: '#ffffff', fontSize: 14 },
     closeButton: { paddingHorizontal: 16, paddingVertical: 12, alignSelf: 'flex-start' },
     closeButtonText: { color: '#ffffff', fontSize: 16, fontWeight: '600' },
     pdf: { flex: 1, width: SCREEN_WIDTH, backgroundColor: '#1a1a1a' },
