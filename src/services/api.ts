@@ -231,6 +231,7 @@ export async function uploadDocument(
     correspondentId?: number | null,
     tagIds?: number[],
     storagePathId?: number | null,
+    onProgress?: (percent: number) => void,
 ): Promise<void> {
     // fetch() cannot handle { uri, name, type } FormData parts in React Native;
     // XMLHttpRequest does.
@@ -245,6 +246,11 @@ export async function uploadDocument(
         const xhr = new XMLHttpRequest();
         xhr.open('POST', `${_baseUrl}/documents/post_document/`);
         xhr.setRequestHeader('Authorization', `Token ${_token}`);
+        xhr.upload.onprogress = (e) => {
+            if (e.lengthComputable) {
+                onProgress?.(Math.round((e.loaded / e.total) * 100));
+            }
+        };
         xhr.onload = () => {
             if (xhr.status >= 200 && xhr.status < 300) {
                 resolve();

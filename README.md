@@ -1,78 +1,80 @@
-# Paperless Mobile (Expo App)
+# TameTheWild (Expo App)
 
-Eine mobile React Native / Expo Anwendung zur Anbindung an ein bestehendes [Paperless-ngx](https://docs.paperless-ngx.com/) Dokumentenmanagementsystem.
-
----
-
-## 🎯 Projektziel
-Ziel des Projekts ist die Erstellung einer benutzerfreundlichen, performanten mobilen App für iOS und Android, mit der Dokumente aus Paperless-ngx unterwegs durchsucht, angesehen, hochgeladen und verwaltet werden können.
+A mobile React Native / Expo application connecting to an existing [Paperless-ngx](https://docs.paperless-ngx.com/) document management system.
 
 ---
 
-## 🛠 Tech-Stack
-
-- **Framework:** React Native mit [Expo](https://expo.dev/)
-- **UI & Layout:** React Native Components, Flexbox, React Native Paper (optional)
-- **Navigation:** React Navigation (Stack & Tabs) *(geplant)*
-- **State Management / Data Fetching:** React Hooks (`useState`, `useEffect`), Fetch API / Axios *(geplant)*
-- **Backend API:** Paperless-ngx REST-API
+## 🎯 Project Goal
+The goal of this project is to build a user-friendly, high-performance mobile app for iOS and Android that lets you search, view, upload, and manage documents from Paperless-ngx on the go.
 
 ---
 
-## 🚀 Funktionsumfang & Roadmap
+## 🛠 Tech Stack
 
-### Phase 1: MVP & UI-Grundgerüst (Aktueller Stand)
-- [x] Initiales Expo-Projekt aufsetzen
-- [ ] Anzeige der Dokumentenliste mit Mock-Daten (`FlatList`)
-- [ ] Such- und Filterleiste (Dummy UI)
-- [ ] Detailansicht für ein ausgewähltes Dokument (Vorschau von Metadaten)
-
-### Phase 2: Authentifizierung & API-Anbindung
-- [ ] Login-Screen zur Eingabe von Server-URL und API-Token
-- [ ] Sichere Speicherung der Zugangsdaten (`expo-secure-store`)
-- [ ] Live-Datenabruf aus Paperless-ngx (`GET /api/documents/`)
-- [ ] Serverbasierte Suche & Pagination der Dokumente
-
-### Phase 3: Dokumentenverwaltung & PDF-Vorschau
-- [ ] Anzeige von OCR-Texten und PDF-Dateien (`react-native-pdf` oder WebView)
-- [ ] Bearbeiten von Metadaten (Titel, Datum, Tags, Korrespondenten)
-- [ ] Stammdatenansicht (Tags, Dokumententypen, Speicherorte)
-
-### Phase 4: Erfassung & Upload (Mobile Features)
-- [ ] Integration der Kamera zum Scannen von Dokumenten (`expo-camera` / Document Scanner)
-- [ ] Automatische Zuschnitt- und Bildoptimierung
-- [ ] Upload-Funktion (`POST /api/documents/post_document/`)
-- [ ] Teilen-Funktionsintegration (PDFs aus anderen Apps direkt in Paperless öffnen)
+- **Framework:** React Native with [Expo](https://expo.dev/)
+- **UI & Layout:** React Native Components, Flexbox, React Native Paper *(optional)*
+- **Navigation:** React Navigation (Stack & Tabs) *(planned)*
+- **State Management / Data Fetching:** React Hooks (`useState`, `useEffect`), Fetch API / Axios *(planned)*
+- **Backend API:** Paperless-ngx REST API
 
 ---
 
-## 📂 Projektstruktur (Geplant)
+## 🚀 Features & Roadmap
+
+### Phase 1: MVP & UI Foundation (Current Status)
+- [ ] Set up initial Expo project
+- [ ] Display document list with mock data (`FlatList`)
+- [ ] Search and filter bar (dummy UI)
+- [ ] Detail view for a selected document (metadata preview)
+
+### Phase 2: Authentication & API Integration
+- [ ] Login screen for entering server URL and API token
+- [ ] Secure storage of credentials (`expo-secure-store`)
+- [ ] Live data fetching from Paperless-ngx (`GET /api/documents/`)
+- [ ] Server-side search & pagination for documents
+
+### Phase 3: Document Management & PDF Preview
+- [ ] View OCR text and PDF files (`react-native-pdf` or WebView)
+- [ ] Edit metadata (title, date, tags, correspondents)
+- [ ] Master data view (tags, document types, storage paths)
+
+### Phase 4: Capture & Upload (Mobile Features)
+- [ ] Camera integration for scanning documents (`expo-camera` / Document Scanner)
+- [ ] Automatic cropping and image enhancement
+- [ ] Upload functionality (`POST /api/documents/post_document/`)
+- [ ] Share-sheet integration (open PDFs from other apps directly in Paperless)
+
+---
+
+<div style="page-break-before: always; break-before: page;"></div>
+
+<h2>📂 Project Structure (Planned)</h2>
 
 ```text
-├── assets/             # Bilder, Fonts & Statische Dateien
+├── assets/             # Images, fonts & static files
 ├── src/
-│   ├── api/            # Paperless API Client & Token Management
-│   ├── components/     # Wiederverwendbare UI-Komponenten (Card, Tag, Button)
-│   ├── screens/        # Hauptseiten (HomeScreen, DetailScreen, UploadScreen, LoginScreen)
-│   ├── navigation/     # React Navigation Setup
-│   └── mock/           # Testdaten für die Offline-Entwicklung
-├── App.js              # Einstiegspunkt der Anwendung
-├── README.md           # Projektplanung & Dokumentation
+│   ├── api/            # Paperless API client & token management
+│   ├── components/     # Reusable UI components (Card, Tag, Button)
+│   ├── screens/        # Main screens (HomeScreen, DetailScreen, UploadScreen, LoginScreen)
+│   ├── navigation/     # React Navigation setup
+│   └── mock/           # Test data for offline development
+├── App.js              # Application entry point
+├── README.md           # Project planning & documentation
 └── package.json
 ```
 
 ---
 
-## 🏃‍♂️ Schnellstart (Entwicklung)
+## 🏃‍♂️ Quick Start (Development)
 
-1. **Repository klonen & Abhängigkeiten installieren:**
+1. **Clone the repository & install dependencies:**
    ```bash
    npm install
    ```
 
-2. **Entwicklungsserver starten:**
+2. **Start the development server:**
    ```bash
    npx expo start
    ```
 
-3. App über die **Expo Go** App scannen oder im Simulator/Emulator ausführen.
+3. **Scan the QR code with the Expo Go app or run it in a simulator/emulator.**

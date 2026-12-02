@@ -30,7 +30,5 @@ When this skill is invoked, execute the following steps in order. Abort immediat
    - `git add .`
    - `git commit -m "<commit_message>"`
 
-5. **Final Instruction**
-   Remind the user to execute `git push` manually or push directly if configured.
 
 Report the result of each step to the user as you go.

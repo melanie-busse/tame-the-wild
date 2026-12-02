@@ -14,6 +14,17 @@ import { setScanPages } from '../src/stores/scanStore';
 
 type ScanStep = 'REVIEW' | 'EDIT';
 
+const PALETTE = {
+    bg: '#f3f1ec',
+    surface: '#ffffff',
+    border: '#e5e2dc',
+    primary: '#1f6f78',
+    primarySoft: '#e3f0ee',
+    primaryText: '#165259',
+    textMain: '#1f292b',
+    textMuted: '#647072',
+};
+
 export default function ScanScreen() {
     const router = useRouter();
     const [pages, setPages] = useState<ScanPage[]>([]);
@@ -29,7 +40,6 @@ export default function ScanScreen() {
                 maxNumDocuments: 1,
                 croppedImageQuality: 85,
             });
-            // Review Focus #2: guard against empty / cancelled scan
             if (
                 response.status === ScanDocumentResponseStatus.Cancel ||
                 !response.scannedImages ||
@@ -127,31 +137,29 @@ export default function ScanScreen() {
     return (
         <SafeAreaView style={styles.container} edges={['bottom', 'left', 'right']}>
             {pages.length === 0 ? (
-                // Empty state: no pages scanned yet
                 <View style={styles.emptyState}>
                     {scanning ? (
-                        <ActivityIndicator size="large" color="#228be6" />
+                        <ActivityIndicator size="large" color={PALETTE.primary} />
                     ) : (
                         <>
                             <Text style={styles.emptyTitle}>Dokument scannen</Text>
                             <Text style={styles.emptySubtitle}>
                                 Scanne dein Dokument oder importiere ein Bild aus der Galerie.
                             </Text>
-                            <TouchableOpacity style={styles.scanButton} onPress={handleScanPage} activeOpacity={0.7}>
+                            <TouchableOpacity style={styles.scanButton} onPress={handleScanPage} activeOpacity={0.75}>
                                 <Text style={styles.scanButtonText}>📷  Jetzt scannen</Text>
                             </TouchableOpacity>
-                            <TouchableOpacity style={styles.galleryButton} onPress={handleGalleryImport} activeOpacity={0.7}>
+                            <TouchableOpacity style={styles.galleryButton} onPress={handleGalleryImport} activeOpacity={0.75}>
                                 <Text style={styles.galleryButtonText}>🖼  Aus Galerie importieren</Text>
                             </TouchableOpacity>
                         </>
                     )}
                 </View>
             ) : (
-                // Review state: pages captured
                 <View style={styles.reviewContainer}>
                     <View style={styles.reviewHeader}>
                         <Text style={styles.reviewTitle}>{pages.length} Seite{pages.length !== 1 ? 'n' : ''}</Text>
-                        <TouchableOpacity onPress={handleGalleryImport} activeOpacity={0.7}>
+                        <TouchableOpacity onPress={handleGalleryImport} activeOpacity={0.75}>
                             <Text style={styles.galleryLink}>Aus Galerie</Text>
                         </TouchableOpacity>
                     </View>
@@ -173,32 +181,32 @@ export default function ScanScreen() {
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1, backgroundColor: '#f4f6f8' },
+    container: { flex: 1, backgroundColor: PALETTE.bg },
 
     emptyState: {
         flex: 1, justifyContent: 'center', alignItems: 'center',
         paddingHorizontal: 32, gap: 16,
     },
-    emptyTitle: { fontSize: 22, fontWeight: '700', color: '#212529', textAlign: 'center' },
-    emptySubtitle: { fontSize: 15, color: '#6c757d', textAlign: 'center', lineHeight: 22 },
+    emptyTitle: { fontSize: 22, fontWeight: '700', color: PALETTE.textMain, textAlign: 'center' },
+    emptySubtitle: { fontSize: 15, color: PALETTE.textMuted, textAlign: 'center', lineHeight: 22 },
     scanButton: {
-        width: '100%', backgroundColor: '#228be6', borderRadius: 12,
+        width: '100%', backgroundColor: PALETTE.primary, borderRadius: 12,
         paddingVertical: 16, alignItems: 'center', marginTop: 8,
     },
     scanButtonText: { color: '#ffffff', fontSize: 16, fontWeight: '600' },
     galleryButton: {
-        width: '100%', backgroundColor: '#ffffff', borderRadius: 12,
+        width: '100%', backgroundColor: PALETTE.surface, borderRadius: 12,
         paddingVertical: 16, alignItems: 'center',
-        borderWidth: 1, borderColor: '#dee2e6',
+        borderWidth: 1, borderColor: PALETTE.border,
     },
-    galleryButtonText: { color: '#228be6', fontSize: 16, fontWeight: '600' },
+    galleryButtonText: { color: PALETTE.primaryText, fontSize: 16, fontWeight: '600' },
 
     reviewContainer: { flex: 1 },
     reviewHeader: {
         flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
         paddingHorizontal: 16, paddingVertical: 12,
-        backgroundColor: '#ffffff', borderBottomWidth: 1, borderBottomColor: '#dee2e6',
+        backgroundColor: PALETTE.surface, borderBottomWidth: 1, borderBottomColor: PALETTE.border,
     },
-    reviewTitle: { fontSize: 16, fontWeight: '700', color: '#212529' },
-    galleryLink: { fontSize: 14, color: '#228be6', fontWeight: '600' },
+    reviewTitle: { fontSize: 16, fontWeight: '700', color: PALETTE.textMain },
+    galleryLink: { fontSize: 14, color: PALETTE.primaryText, fontWeight: '600' },
 });

@@ -12,6 +12,20 @@ import {
 } from '../../src/services/api';
 import { useAuth } from '../../src/context/AuthContext';
 
+const PALETTE = {
+    bg: '#f3f1ec',
+    surface: '#ffffff',
+    surfaceSoft: '#f7f5f0',
+    border: '#e5e2dc',
+    primary: '#1f6f78',
+    primarySoft: '#e3f0ee',
+    textMain: '#1f292b',
+    textMuted: '#647072',
+    placeholder: '#8f9a9c',
+    error: '#c92a2a',
+    disabled: '#adb5bd',
+};
+
 export default function MasterDataScreen() {
     const auth = useAuth();
     const [tags, setTags] = useState<Tag[]>([]);
@@ -99,7 +113,7 @@ export default function MasterDataScreen() {
         return (
             <SafeAreaView style={styles.container}>
                 <View style={styles.center}>
-                    <ActivityIndicator size="large" color="#228be6" />
+                    <ActivityIndicator size="large" color={PALETTE.primary} />
                     <Text style={styles.loadingText}>Lade Stammdaten…</Text>
                 </View>
             </SafeAreaView>
@@ -141,7 +155,7 @@ export default function MasterDataScreen() {
                         value={newTagName}
                         onChangeText={setNewTagName}
                         placeholder="Neues Tag hinzufügen…"
-                        placeholderTextColor="#adb5bd"
+                        placeholderTextColor={PALETTE.placeholder}
                         onSubmitEditing={handleCreateTag}
                         returnKeyType="done"
                         editable={!creatingTag}
@@ -175,7 +189,7 @@ export default function MasterDataScreen() {
                         value={newDocTypeName}
                         onChangeText={setNewDocTypeName}
                         placeholder="Neuer Dokumententyp hinzufügen…"
-                        placeholderTextColor="#adb5bd"
+                        placeholderTextColor={PALETTE.placeholder}
                         onSubmitEditing={handleCreateDocType}
                         returnKeyType="done"
                         editable={!creatingDocType}
@@ -209,7 +223,7 @@ export default function MasterDataScreen() {
                         value={newStorageName}
                         onChangeText={setNewStorageName}
                         placeholder="Neuer Speicherort hinzufügen…"
-                        placeholderTextColor="#adb5bd"
+                        placeholderTextColor={PALETTE.placeholder}
                         onSubmitEditing={handleCreateStorage}
                         returnKeyType="done"
                         editable={!creatingStorage}
@@ -226,7 +240,7 @@ export default function MasterDataScreen() {
                     </TouchableOpacity>
                 </View>
 
-                <TouchableOpacity style={styles.logoutButton} onPress={auth.logout} activeOpacity={0.7}>
+                <TouchableOpacity style={styles.logoutButton} onPress={auth.logout} activeOpacity={0.75}>
                     <Text style={styles.logoutText}>Abmelden</Text>
                 </TouchableOpacity>
 
@@ -236,41 +250,42 @@ export default function MasterDataScreen() {
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1, backgroundColor: '#f4f6f8' },
+    container: { flex: 1, backgroundColor: PALETTE.bg },
     content: { padding: 16, paddingBottom: 40 },
     center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
-    loadingText: { marginTop: 10, fontSize: 14, color: '#6c757d' },
-    errorText: { fontSize: 14, color: '#fa5252', textAlign: 'center' },
+    loadingText: { marginTop: 10, fontSize: 14, color: PALETTE.textMuted },
+    errorText: { fontSize: 14, color: PALETTE.error, textAlign: 'center' },
     sectionLabel: {
-        fontSize: 12, color: '#adb5bd', fontWeight: '600',
+        fontSize: 12, color: PALETTE.textMuted, fontWeight: '600',
         textTransform: 'uppercase', letterSpacing: 0.5,
         marginTop: 24, marginBottom: 10,
     },
     chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     chip: {
         paddingHorizontal: 12, paddingVertical: 7, borderRadius: 20,
-        backgroundColor: '#f1f3f5', borderWidth: 1, borderColor: '#dee2e6',
+        backgroundColor: PALETTE.surface, borderWidth: 1, borderColor: PALETTE.border,
     },
-    chipText: { fontSize: 13, color: '#495057', fontWeight: '500' },
-    emptyText: { fontSize: 14, color: '#adb5bd', fontStyle: 'italic' },
+    chipText: { fontSize: 13, color: PALETTE.textMain, fontWeight: '500' },
+    emptyText: { fontSize: 14, color: PALETTE.textMuted, fontStyle: 'italic' },
     newTagRow: { flexDirection: 'row', alignItems: 'center', marginTop: 12, gap: 8 },
     newTagInput: {
-        flex: 1, backgroundColor: '#ffffff', borderRadius: 8,
-        paddingHorizontal: 12, paddingVertical: 9, fontSize: 14,
-        color: '#212529', borderWidth: 1, borderColor: '#dee2e6',
+        flex: 1, backgroundColor: PALETTE.surface, borderRadius: 10,
+        paddingHorizontal: 12, paddingVertical: 10, fontSize: 14,
+        color: PALETTE.textMain, borderWidth: 1, borderColor: PALETTE.border,
     },
     newTagButton: {
         width: 38, height: 38, borderRadius: 19,
-        backgroundColor: '#228be6', justifyContent: 'center', alignItems: 'center',
+        backgroundColor: PALETTE.primary, justifyContent: 'center', alignItems: 'center',
     },
-    newTagButtonDisabled: { backgroundColor: '#adb5bd' },
-    newTagButtonText: { color: '#ffffff', fontSize: 22, lineHeight: 26, fontWeight: '400' },
+    newTagButtonDisabled: { backgroundColor: PALETTE.disabled },
+    newTagButtonText: { color: '#ffffff', fontSize: 22, lineHeight: 22, fontWeight: '400' },
     row: {
-        backgroundColor: '#ffffff', borderRadius: 10, paddingHorizontal: 14,
+        backgroundColor: PALETTE.surface, borderRadius: 10, paddingHorizontal: 14,
         paddingVertical: 11, marginBottom: 6,
-        borderLeftWidth: 3, borderLeftColor: '#e7f5ff',
+        borderWidth: 1, borderColor: PALETTE.border,
+        borderLeftWidth: 3, borderLeftColor: PALETTE.primary,
     },
-    rowText: { fontSize: 15, color: '#495057' },
+    rowText: { fontSize: 15, color: PALETTE.textMain },
     logoutButton: { marginTop: 32, alignItems: 'center', paddingVertical: 12 },
-    logoutText: { color: '#fa5252', fontSize: 15, fontWeight: '600' },
+    logoutText: { color: PALETTE.error, fontSize: 15, fontWeight: '600' },
 });
