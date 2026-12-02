@@ -234,7 +234,7 @@ export default function UploadScreen() {
                         <TouchableOpacity style={styles.secondaryButton} onPress={handleReset} activeOpacity={0.75}>
                             <Text style={styles.secondaryButtonText}>Weitere Datei hochladen</Text>
                         </TouchableOpacity>
-                        <TouchableOpacity style={styles.uploadButton} onPress={() => router.replace('/(tabs)')} activeOpacity={0.75}>
+                        <TouchableOpacity style={styles.doneButton} onPress={() => router.replace('/(tabs)')} activeOpacity={0.75}>
                             <Text style={styles.uploadButtonText}>Zu den Dokumenten</Text>
                         </TouchableOpacity>
                     </View>
@@ -484,4 +484,8 @@ const styles = StyleSheet.create({
         paddingVertical: 13, alignItems: 'center',
     },
     secondaryButtonText: { color: PALETTE.primaryText, fontSize: 15, fontWeight: '600' },
+    doneButton: {
+        width: '100%', backgroundColor: PALETTE.primary, borderRadius: 10,
+        paddingVertical: 14, paddingHorizontal: 20, alignItems: 'center',
+    },
 });

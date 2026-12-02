@@ -9,6 +9,20 @@ import {
     fetchCorrespondentsList, fetchTagsList, patchDocument, createTag,
 } from '../src/services/api';
 
+const PALETTE = {
+    bg: '#f3f1ec',
+    surface: '#ffffff',
+    surfaceSoft: '#f7f5f0',
+    border: '#e5e2dc',
+    primary: '#1f6f78',
+    primarySoft: '#e3f0ee',
+    primaryText: '#165259',
+    textMain: '#1f292b',
+    textMuted: '#647072',
+    placeholder: '#8f9a9c',
+    disabled: '#adb5bd',
+};
+
 export interface SavedFields {
     title: string;
     created: string;
@@ -54,7 +68,7 @@ export default function EditDocumentModal({ visible, document, onClose, onSaved 
             })
             .catch(() => Alert.alert('Fehler', 'Optionen konnten nicht geladen werden.'))
             .finally(() => setLoading(false));
-    }, [visible]);
+    }, [visible, document]);
 
     const handleCreateTag = async () => {
         const name = newTagName.trim();
@@ -115,8 +129,8 @@ export default function EditDocumentModal({ visible, document, onClose, onSaved 
                     <Text style={styles.headerTitle}>Metadaten bearbeiten</Text>
                     <TouchableOpacity onPress={handleSave} disabled={saving || loading}>
                         {saving
-                            ? <ActivityIndicator size="small" color="#228be6" />
-                            : <Text style={[styles.saveText, (loading) && styles.disabledText]}>Speichern</Text>
+                            ? <ActivityIndicator size="small" color={PALETTE.primary} />
+                            : <Text style={[styles.saveText, loading && styles.disabledText]}>Speichern</Text>
                         }
                     </TouchableOpacity>
                 </View>
@@ -130,7 +144,7 @@ export default function EditDocumentModal({ visible, document, onClose, onSaved 
                         value={title}
                         onChangeText={setTitle}
                         placeholder="Dokumenttitel"
-                        placeholderTextColor="#adb5bd"
+                        placeholderTextColor={PALETTE.placeholder}
                     />
 
                     {/* Datum */}
@@ -140,13 +154,13 @@ export default function EditDocumentModal({ visible, document, onClose, onSaved 
                         value={date}
                         onChangeText={setDate}
                         placeholder="2024-01-15"
-                        placeholderTextColor="#adb5bd"
+                        placeholderTextColor={PALETTE.placeholder}
                         keyboardType="numbers-and-punctuation"
                     />
 
                     {loading ? (
                         <View style={styles.loadingBox}>
-                            <ActivityIndicator color="#228be6" />
+                            <ActivityIndicator color={PALETTE.primary} />
                             <Text style={styles.loadingText}>Lade Optionen…</Text>
                         </View>
                     ) : (
@@ -162,34 +176,40 @@ export default function EditDocumentModal({ visible, document, onClose, onSaved 
                                         Keiner
                                     </Text>
                                 </TouchableOpacity>
-                                {correspondents.map(c => (
-                                    <TouchableOpacity
-                                        key={c.id}
-                                        style={[styles.chip, correspondentId === c.id && styles.chipSelected]}
-                                        onPress={() => setCorrespondentId(c.id)}
-                                    >
-                                        <Text style={[styles.chipText, correspondentId === c.id && styles.chipTextSelected]}>
-                                            {c.name}
-                                        </Text>
-                                    </TouchableOpacity>
-                                ))}
+                                {correspondents.map(c => {
+                                    const selected = correspondentId === c.id;
+                                    return (
+                                        <TouchableOpacity
+                                            key={c.id}
+                                            style={[styles.chip, selected && styles.chipSelected]}
+                                            onPress={() => setCorrespondentId(c.id)}
+                                        >
+                                            <Text style={[styles.chipText, selected && styles.chipTextSelected]}>
+                                                {c.name}
+                                            </Text>
+                                        </TouchableOpacity>
+                                    );
+                                })}
                             </View>
 
                             {/* Tags — Multi-Auswahl */}
                             <Text style={styles.label}>Tags</Text>
                             {availableTags.length > 0 && (
                                 <View style={styles.chipRow}>
-                                    {availableTags.map(t => (
-                                        <TouchableOpacity
-                                            key={t.id}
-                                            style={[styles.chip, tagIds.includes(t.id) && styles.chipSelected]}
-                                            onPress={() => toggleTag(t.id)}
-                                        >
-                                            <Text style={[styles.chipText, tagIds.includes(t.id) && styles.chipTextSelected]}>
-                                                #{t.name}
-                                            </Text>
-                                        </TouchableOpacity>
-                                    ))}
+                                    {availableTags.map(t => {
+                                        const selected = tagIds.includes(t.id);
+                                        return (
+                                            <TouchableOpacity
+                                                key={t.id}
+                                                style={[styles.chip, selected && styles.chipSelected]}
+                                                onPress={() => toggleTag(t.id)}
+                                            >
+                                                <Text style={[styles.chipText, selected && styles.chipTextSelected]}>
+                                                    #{t.name}
+                                                </Text>
+                                            </TouchableOpacity>
+                                        );
+                                    })}
                                 </View>
                             )}
 
@@ -200,13 +220,16 @@ export default function EditDocumentModal({ visible, document, onClose, onSaved 
                                     value={newTagName}
                                     onChangeText={setNewTagName}
                                     placeholder="Neues Tag hinzufügen…"
-                                    placeholderTextColor="#adb5bd"
+                                    placeholderTextColor={PALETTE.placeholder}
                                     onSubmitEditing={handleCreateTag}
                                     returnKeyType="done"
                                     editable={!creatingTag}
                                 />
                                 <TouchableOpacity
-                                    style={[styles.newTagButton, (!newTagName.trim() || creatingTag) && styles.newTagButtonDisabled]}
+                                    style={[
+                                        styles.newTagButton,
+                                        (!newTagName.trim() || creatingTag) && styles.newTagButtonDisabled,
+                                    ]}
                                     onPress={handleCreateTag}
                                     disabled={!newTagName.trim() || creatingTag}
                                 >
@@ -225,48 +248,78 @@ export default function EditDocumentModal({ visible, document, onClose, onSaved 
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1, backgroundColor: '#f4f6f8' },
+    container: { flex: 1, backgroundColor: PALETTE.bg },
     header: {
-        flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-        paddingHorizontal: 16, paddingVertical: 12,
-        backgroundColor: '#ffffff', borderBottomWidth: 1, borderBottomColor: '#e9ecef',
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        paddingHorizontal: 16,
+        paddingVertical: 12,
+        backgroundColor: PALETTE.surface,
+        borderBottomWidth: 1,
+        borderBottomColor: PALETTE.border,
     },
-    headerTitle: { fontSize: 16, fontWeight: '600', color: '#212529' },
-    cancelText: { fontSize: 15, color: '#868e96' },
-    saveText: { fontSize: 15, color: '#228be6', fontWeight: '600' },
-    disabledText: { color: '#adb5bd' },
+    headerTitle: { fontSize: 16, fontWeight: '600', color: PALETTE.textMain },
+    cancelText: { fontSize: 15, color: PALETTE.textMuted },
+    saveText: { fontSize: 15, color: PALETTE.primary, fontWeight: '600' },
+    disabledText: { color: PALETTE.disabled },
     content: { padding: 16, paddingBottom: 40 },
     label: {
-        fontSize: 12, color: '#adb5bd', fontWeight: '600',
-        textTransform: 'uppercase', letterSpacing: 0.5,
-        marginTop: 20, marginBottom: 8,
+        fontSize: 12,
+        color: PALETTE.textMuted,
+        fontWeight: '600',
+        textTransform: 'uppercase',
+        letterSpacing: 0.5,
+        marginTop: 20,
+        marginBottom: 8,
     },
     input: {
-        backgroundColor: '#ffffff', borderRadius: 8, paddingHorizontal: 12,
-        paddingVertical: 11, fontSize: 15, color: '#212529',
-        borderWidth: 1, borderColor: '#dee2e6',
+        backgroundColor: PALETTE.surface,
+        borderRadius: 10,
+        paddingHorizontal: 12,
+        paddingVertical: 11,
+        fontSize: 15,
+        color: PALETTE.textMain,
+        borderWidth: 1,
+        borderColor: PALETTE.border,
     },
     chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     chip: {
-        paddingHorizontal: 12, paddingVertical: 7, borderRadius: 20,
-        backgroundColor: '#f1f3f5', borderWidth: 1, borderColor: '#dee2e6',
+        paddingHorizontal: 12,
+        paddingVertical: 7,
+        borderRadius: 20,
+        backgroundColor: PALETTE.surface,
+        borderWidth: 1,
+        borderColor: PALETTE.border,
     },
-    chipSelected: { backgroundColor: '#228be6', borderColor: '#228be6' },
-    chipText: { fontSize: 13, color: '#495057', fontWeight: '500' },
-    chipTextSelected: { color: '#ffffff' },
+    chipSelected: {
+        backgroundColor: PALETTE.primary,
+        borderColor: PALETTE.primary,
+    },
+    chipText: { fontSize: 13, color: PALETTE.textMain, fontWeight: '500' },
+    chipTextSelected: { color: '#ffffff', fontWeight: '600' },
     loadingBox: { alignItems: 'center', marginTop: 32, gap: 8 },
-    loadingText: { fontSize: 14, color: '#6c757d' },
-    emptyText: { fontSize: 14, color: '#adb5bd', fontStyle: 'italic' },
+    loadingText: { fontSize: 14, color: PALETTE.textMuted },
     newTagRow: { flexDirection: 'row', alignItems: 'center', marginTop: 10, gap: 8 },
     newTagInput: {
-        flex: 1, backgroundColor: '#ffffff', borderRadius: 8,
-        paddingHorizontal: 12, paddingVertical: 9, fontSize: 14,
-        color: '#212529', borderWidth: 1, borderColor: '#dee2e6',
+        flex: 1,
+        backgroundColor: PALETTE.surface,
+        borderRadius: 10,
+        paddingHorizontal: 12,
+        paddingVertical: 9,
+        fontSize: 14,
+        color: PALETTE.textMain,
+        borderWidth: 1,
+        borderColor: PALETTE.border,
     },
     newTagButton: {
-        width: 38, height: 38, borderRadius: 19,
-        backgroundColor: '#228be6', justifyContent: 'center', alignItems: 'center',
+        width: 38,
+        height: 38,
+        borderRadius: 19,
+        backgroundColor: PALETTE.primary,
+        justifyContent: 'center',
+        alignItems: 'center',
     },
-    newTagButtonDisabled: { backgroundColor: '#adb5bd' },
+    newTagButtonDisabled: { backgroundColor: PALETTE.disabled },
     newTagButtonText: { color: '#ffffff', fontSize: 22, lineHeight: 26, fontWeight: '400' },
 });
